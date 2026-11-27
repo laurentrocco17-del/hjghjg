@@ -1,0 +1,365 @@
+do
+    local Players = PC.Players
+    local LP = PC.LP
+    local UIS = PC.UIS
+    local RS = PC.RS
+    local T = PC.T
+    local cfg = PC.cfg
+    local toast = PC.toast
+
+    cfg.chamBoxes = cfg.chamBoxes or false
+    cfg.chamNames = cfg.chamNames or false
+    cfg.chamTracers = cfg.chamTracers or false
+    cfg.chamHealth = cfg.chamHealth or false
+    cfg.rainbowEsp = cfg.rainbowEsp or false
+    cfg.rainbowAura = cfg.rainbowAura or false
+    cfg.bodyOutline = cfg.bodyOutline or false
+    cfg.orbitalEsp = cfg.orbitalEsp or false
+
+    if not PC.pgVisual:IsA("ScrollingFrame") then
+        local old = PC.pgVisual
+        local newScroll = Instance.new("ScrollingFrame")
+        newScroll.Parent = PC.content
+        newScroll.Size = old.Size
+        newScroll.BackgroundTransparency = 1
+        newScroll.BorderSizePixel = 0
+        newScroll.ScrollBarThickness = 3
+        newScroll.ScrollBarImageColor3 = T.border
+        newScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        newScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        newScroll.Visible = old.Visible
+        newScroll.ZIndex = 101
+
+        for _, child in ipairs(old:GetChildren()) do
+            if child:IsA("GuiObject") then
+                child.Parent = newScroll
+            end
+        end
+
+        old:Destroy()
+        PC.pgVisual = newScroll
+
+        for _, pair in ipairs(PC.tabList) do
+            if pair.btn == PC.tabVisual then pair.pg = PC.pgVisual end
+        end
+    end
+
+    local espGui = Instance.new("ScreenGui")
+    espGui.Name = "PC_ExtraESP"
+    espGui.ResetOnSpawn = false
+    espGui.IgnoreGuiInset = true
+    espGui.DisplayOrder = 999990
+    espGui.Parent = LP:WaitForChild("PlayerGui")
+
+    local baseY = 470
+
+    PC.mkHeader(PC.pgVisual, baseY, "MORE ESP")
+    PC.btnChamBoxes = PC.mkBtn(PC.pgVisual, baseY + 28, 1, 0, "2D BOXES: OFF", false)
+    PC.btnChamNames = PC.mkBtn(PC.pgVisual, baseY + 58, 1, 0, "NAMES: OFF", false)
+    PC.btnChamTracers = PC.mkBtn(PC.pgVisual, baseY + 88, 1, 0, "TRACERS: OFF", false)
+    PC.btnChamHealth = PC.mkBtn(PC.pgVisual, baseY + 118, 1, 0, "HEALTH BARS: OFF", false)
+    PC.btnRainbowEsp = PC.mkBtn(PC.pgVisual, baseY + 148, 1, 0, "RAINBOW ESP: OFF", false)
+    PC.btnBodyOutline = PC.mkBtn(PC.pgVisual, baseY + 178, 1, 0, "BODY OUTLINE: OFF", false)
+    PC.btnOrbitalEsp = PC.mkBtn(PC.pgVisual, baseY + 208, 1, 0, "ORBIT RINGS: OFF", false)
+    PC.btnRainbowAura = PC.mkBtn(PC.pgVisual, baseY + 238, 1, 0, "RAINBOW AURA: OFF", false)
+
+    local espCache = {}
+    local tracerCache = {}
+    local orbitCache = {}
+    local hue = 0
+
+    local tracerGui = Instance.new("ScreenGui")
+    tracerGui.Name = "PC_Tracers"
+    tracerGui.ResetOnSpawn = false
+    tracerGui.IgnoreGuiInset = true
+    tracerGui.DisplayOrder = 999989
+    tracerGui.Parent = LP:WaitForChild("PlayerGui")
+
+    local orbitGui = Instance.new("ScreenGui")
+    orbitGui.Name = "PC_Orbit"
+    orbitGui.ResetOnSpawn = false
+    orbitGui.IgnoreGuiInset = true
+    orbitGui.DisplayOrder = 999988
+    orbitGui.Parent = LP:WaitForChild("PlayerGui")
+
+    local function newFrame(parent, class)
+        local f = Instance.new(class)
+        f.Parent = parent
+        f.BackgroundTransparency = 1
+        f.BorderSizePixel = 0
+        f.Visible = false
+        return f
+    end
+
+    local function getEsp(p)
+        if not espCache[p] then
+            local box = newFrame(espGui, "Frame")
+            box.BackgroundTransparency = 1
+            local boxStroke = Instance.new("UIStroke", box)
+            boxStroke.Thickness = 1
+            boxStroke.Color = Color3.fromRGB(255, 255, 255)
+
+            local name = newFrame(espGui, "TextLabel")
+            name.Size = UDim2.new(0, 120, 0, 16)
+            name.Font = Enum.Font.GothamBold
+            name.TextSize = 12
+            name.TextStrokeTransparency = 0
+            name.TextColor3 = Color3.fromRGB(255, 255, 255)
+            name.AnchorPoint = Vector2.new(0.5, 1)
+
+            local healthBg = newFrame(espGui, "Frame")
+            healthBg.BackgroundTransparency = 0.2
+            healthBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+
+            local healthFg = newFrame(espGui, "Frame")
+            healthFg.BackgroundTransparency = 0
+            healthFg.BackgroundColor3 = Color3.fromRGB(80, 255, 130)
+
+            espCache[p] = { box = box, stroke = boxStroke, name = name, healthBg = healthBg, healthFg = healthFg }
+        end
+        return espCache[p]
+    end
+
+    local function getTracer(p)
+        if not tracerCache[p] then
+            local f = Instance.new("Frame")
+            f.Parent = tracerGui
+            f.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            f.BorderSizePixel = 0
+            f.Visible = false
+            f.AnchorPoint = Vector2.new(0, 0.5)
+            tracerCache[p] = f
+        end
+        return tracerCache[p]
+    end
+
+    local function getOrbit(p)
+        if not orbitCache[p] then
+            local rings = {}
+            for i = 1, 3 do
+                local r = Instance.new("Frame")
+                r.Parent = orbitGui
+                r.BackgroundTransparency = 1
+                r.Size = UDim2.new(0, 10, 0, 10)
+                r.Visible = false
+                local s = Instance.new("UIStroke", r)
+                s.Thickness = 1
+                s.Color = Color3.fromRGB(255, 255, 255)
+                local c = Instance.new("UICorner", r)
+                c.CornerRadius = UDim.new(1, 0)
+                rings[i] = r
+            end
+            orbitCache[p] = rings
+        end
+        return orbitCache[p]
+    end
+
+    RS.RenderStepped:Connect(function(dt)
+        hue = (hue + dt * 0.5) % 1
+        local cam = workspace.CurrentCamera
+
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p == LP then continue end
+            local c = p.Character
+            local hrp = c and c:FindFirstChild("HumanoidRootPart")
+            local hum = c and c:FindFirstChildOfClass("Humanoid")
+            local d = getEsp(p)
+            local tracer = getTracer(p)
+
+            if not (c and hrp and hum and hum.Health > 0) then
+                d.box.Visible = false
+                d.name.Visible = false
+                d.healthBg.Visible = false
+                d.healthFg.Visible = false
+                tracer.Visible = false
+                if orbitCache[p] then
+                    for _, r in ipairs(orbitCache[p]) do r.Visible = false end
+                end
+                continue
+            end
+
+            local head = c:FindFirstChild("Head") or hrp
+            local rootPos = cam:WorldToViewportPoint(hrp.Position)
+            local feetPos = cam:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
+            local topPos = cam:WorldToViewportPoint(hrp.Position + Vector3.new(0, 3, 0))
+
+            local col
+            if cfg.rainbowEsp then
+                col = Color3.fromHSV(hue, 1, 1)
+            else
+                col = PC.curColor()
+            end
+
+            if not rootPos or rootPos.Z <= 0 then
+                d.box.Visible = false
+                d.name.Visible = false
+                d.healthBg.Visible = false
+                d.healthFg.Visible = false
+                tracer.Visible = false
+                if orbitCache[p] then
+                    for _, r in ipairs(orbitCache[p]) do r.Visible = false end
+                end
+                continue
+            end
+
+            local h = math.abs(feetPos.Y - topPos.Y)
+            local w = h * 0.5
+
+            if cfg.chamBoxes then
+                d.box.Size = UDim2.new(0, w, 0, h)
+                d.box.Position = UDim2.new(0, rootPos.X - w / 2, 0, topPos.Y)
+                d.stroke.Color = col
+                d.box.Visible = true
+            else
+                d.box.Visible = false
+            end
+
+            if cfg.chamNames then
+                d.name.Text = p.Name
+                d.name.Position = UDim2.new(0, rootPos.X, 0, topPos.Y - 4)
+                d.name.TextColor3 = col
+                d.name.Visible = true
+            else
+                d.name.Visible = false
+            end
+
+            if cfg.chamTracers then
+                local fromX = cam.ViewportSize.X / 2
+                local fromY = cam.ViewportSize.Y
+                local dx = rootPos.X - fromX
+                local dy = rootPos.Y - fromY
+                local len = math.sqrt(dx * dx + dy * dy)
+                local ang = math.atan2(dy, dx)
+                tracer.Size = UDim2.new(0, len, 0, 1)
+                tracer.Position = UDim2.new(0, fromX, 0, fromY)
+                tracer.Rotation = math.deg(ang)
+                tracer.BackgroundColor3 = col
+                tracer.Visible = true
+            else
+                tracer.Visible = false
+            end
+
+            if cfg.chamHealth then
+                local hpFrac = hum.Health / hum.MaxHealth
+                local bx = d.box.Visible and (rootPos.X - w / 2 - 8) or (rootPos.X - 30)
+                local by = d.box.Visible and topPos.Y or (rootPos.Y - 30)
+                d.healthBg.Size = UDim2.new(0, 4, 0, h)
+                d.healthBg.Position = UDim2.new(0, bx, 0, by)
+                d.healthBg.Visible = true
+                d.healthFg.Size = UDim2.new(0, 4, 0, h * hpFrac)
+                d.healthFg.Position = UDim2.new(0, bx, 0, by + h * (1 - hpFrac))
+                local hcol = Color3.fromRGB(255 * (1 - hpFrac), 255 * hpFrac, 60)
+                d.healthFg.BackgroundColor3 = cfg.rainbowEsp and col or hcol
+                d.healthFg.Visible = true
+            else
+                d.healthBg.Visible = false
+                d.healthFg.Visible = false
+            end
+
+            if cfg.orbitalEsp then
+                local rings = getOrbit(p)
+                for i, r in ipairs(rings) do
+                    local baseR = 30 + (i - 1) * 10 + math.sin(tick() * 2 + i) * 3
+                    r.Size = UDim2.new(0, baseR * 2, 0, baseR * 2)
+                    r.Position = UDim2.new(0, rootPos.X - baseR, 0, rootPos.Y - baseR)
+                    r.UIStroke.Color = Color3.fromHSV((hue + i * 0.15) % 1, 1, 1)
+                    r.Visible = true
+                end
+            elseif orbitCache[p] then
+                for _, r in ipairs(orbitCache[p]) do r.Visible = false end
+            end
+        end
+    end)
+
+    local bodyHighlight = nil
+    RS.Heartbeat:Connect(function()
+        local myChar = LP.Character
+        if cfg.bodyOutline and myChar then
+            if not bodyHighlight then
+                bodyHighlight = Instance.new("Highlight")
+                bodyHighlight.FillTransparency = 1
+                bodyHighlight.OutlineTransparency = 0
+                bodyHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            end
+            bodyHighlight.Adornee = myChar
+            bodyHighlight.OutlineColor = cfg.rainbowAura and Color3.fromHSV(hue, 1, 1) or PC.curAuraColor()
+            bodyHighlight.Parent = myChar
+        elseif bodyHighlight then
+            bodyHighlight:Destroy()
+            bodyHighlight = nil
+        end
+
+        if cfg.rainbowAura and myChar then
+            if not PC.rainbowAuraHl or not PC.rainbowAuraHl.Parent then
+                PC.rainbowAuraHl = Instance.new("Highlight")
+                PC.rainbowAuraHl.FillTransparency = 0.5
+                PC.rainbowAuraHl.OutlineTransparency = 0
+                PC.rainbowAuraHl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                PC.rainbowAuraHl.Parent = myChar
+            end
+            local c = Color3.fromHSV(hue, 1, 1)
+            PC.rainbowAuraHl.Adornee = myChar
+            PC.rainbowAuraHl.FillColor = c
+            PC.rainbowAuraHl.OutlineColor = c
+        elseif PC.rainbowAuraHl then
+            PC.rainbowAuraHl:Destroy()
+            PC.rainbowAuraHl = nil
+        end
+    end)
+
+    PC.btnChamBoxes.MouseButton1Click:Connect(function()
+        cfg.chamBoxes = not cfg.chamBoxes
+        PC.btnChamBoxes.Text = "2D BOXES: " .. (cfg.chamBoxes and "ON" or "OFF")
+        PC.btnChamBoxes.BackgroundColor3 = cfg.chamBoxes and T.accent or T.panel2
+        PC.btnChamBoxes.TextColor3 = cfg.chamBoxes and T.bg or T.text
+    end)
+
+    PC.btnChamNames.MouseButton1Click:Connect(function()
+        cfg.chamNames = not cfg.chamNames
+        PC.btnChamNames.Text = "NAMES: " .. (cfg.chamNames and "ON" or "OFF")
+        PC.btnChamNames.BackgroundColor3 = cfg.chamNames and T.accent or T.panel2
+        PC.btnChamNames.TextColor3 = cfg.chamNames and T.bg or T.text
+    end)
+
+    PC.btnChamTracers.MouseButton1Click:Connect(function()
+        cfg.chamTracers = not cfg.chamTracers
+        PC.btnChamTracers.Text = "TRACERS: " .. (cfg.chamTracers and "ON" or "OFF")
+        PC.btnChamTracers.BackgroundColor3 = cfg.chamTracers and T.accent or T.panel2
+        PC.btnChamTracers.TextColor3 = cfg.chamTracers and T.bg or T.text
+    end)
+
+    PC.btnChamHealth.MouseButton1Click:Connect(function()
+        cfg.chamHealth = not cfg.chamHealth
+        PC.btnChamHealth.Text = "HEALTH BARS: " .. (cfg.chamHealth and "ON" or "OFF")
+        PC.btnChamHealth.BackgroundColor3 = cfg.chamHealth and T.accent or T.panel2
+        PC.btnChamHealth.TextColor3 = cfg.chamHealth and T.bg or T.text
+    end)
+
+    PC.btnRainbowEsp.MouseButton1Click:Connect(function()
+        cfg.rainbowEsp = not cfg.rainbowEsp
+        PC.btnRainbowEsp.Text = "RAINBOW ESP: " .. (cfg.rainbowEsp and "ON" or "OFF")
+        PC.btnRainbowEsp.BackgroundColor3 = cfg.rainbowEsp and T.accent or T.panel2
+        PC.btnRainbowEsp.TextColor3 = cfg.rainbowEsp and T.bg or T.text
+    end)
+
+    PC.btnBodyOutline.MouseButton1Click:Connect(function()
+        cfg.bodyOutline = not cfg.bodyOutline
+        PC.btnBodyOutline.Text = "BODY OUTLINE: " .. (cfg.bodyOutline and "ON" or "OFF")
+        PC.btnBodyOutline.BackgroundColor3 = cfg.bodyOutline and T.accent or T.panel2
+        PC.btnBodyOutline.TextColor3 = cfg.bodyOutline and T.bg or T.text
+    end)
+
+    PC.btnOrbitalEsp.MouseButton1Click:Connect(function()
+        cfg.orbitalEsp = not cfg.orbitalEsp
+        PC.btnOrbitalEsp.Text = "ORBIT RINGS: " .. (cfg.orbitalEsp and "ON" or "OFF")
+        PC.btnOrbitalEsp.BackgroundColor3 = cfg.orbitalEsp and T.accent or T.panel2
+        PC.btnOrbitalEsp.TextColor3 = cfg.orbitalEsp and T.bg or T.text
+    end)
+
+    PC.btnRainbowAura.MouseButton1Click:Connect(function()
+        cfg.rainbowAura = not cfg.rainbowAura
+        PC.btnRainbowAura.Text = "RAINBOW AURA: " .. (cfg.rainbowAura and "ON" or "OFF")
+        PC.btnRainbowAura.BackgroundColor3 = cfg.rainbowAura and T.accent or T.panel2
+        PC.btnRainbowAura.TextColor3 = cfg.rainbowAura and T.bg or T.text
+    end)
+end
